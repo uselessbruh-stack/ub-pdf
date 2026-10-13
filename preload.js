@@ -23,4 +23,9 @@ contextBridge.exposeInMainWorld('pdfAPI', {
   updateMetadata: (inputPath, metadata, outputPath) => ipcRenderer.invoke('updateMetadata', inputPath, metadata, outputPath),
   convert: (conversionType, inputPath, outputPath) => ipcRenderer.invoke('convert', conversionType, inputPath, outputPath),
   getFileSize: (filePath) => ipcRenderer.invoke('getFileSize', filePath),
+  getConversionInfo: () => ipcRenderer.invoke('getConversionInfo'),
+  onConvertProgress: (callback) => {
+    ipcRenderer.on('convert-progress', (_, data) => callback(data));
+  },
 });
+

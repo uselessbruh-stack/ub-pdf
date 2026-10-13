@@ -37,9 +37,9 @@ module.exports = async (inputPath, options, outputPath) => {
 
   // Use local pdftk from project directory
   const getResourcePath = (relativePath) => {
-    // In packaged app, use process.resourcesPath
-    // In development, use the project root directory
-    if (process.env.NODE_ENV === 'production' && process.resourcesPath) {
+    // In packaged app, __dirname is inside app.asar
+    const isPackaged = __dirname.includes('app.asar');
+    if (isPackaged && process.resourcesPath) {
       return path.join(process.resourcesPath, relativePath);
     }
     // Development mode - go up from operations folder to project root

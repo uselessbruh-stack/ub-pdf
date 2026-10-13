@@ -8,9 +8,9 @@ const execFileAsync = promisify(execFile);
 
 // Path to Ghostscript - works in both dev and packaged app
 const getResourcePath = (relativePath) => {
-  // In packaged app, use process.resourcesPath
-  // In development, use the project root directory
-  if (process.env.NODE_ENV === 'production' && process.resourcesPath) {
+  // In packaged app, __dirname is inside app.asar
+  const isPackaged = __dirname.includes('app.asar');
+  if (isPackaged && process.resourcesPath) {
     return path.join(process.resourcesPath, relativePath);
   }
   // Development mode - go up from operations folder to project root

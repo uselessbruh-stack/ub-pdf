@@ -85,5 +85,8 @@ async function updateMetadata(inputPath, metadata, outputPath) {
     if (error.message.includes('parse')) {
       throw new Error(`Failed to update PDF metadata: The file appears to be corrupted.`);
     }
-    throw handlePdfError(error, inputPath, outputPath, 'Update PDF metadata'
+    throw handlePdfError(error, inputPath, outputPath, 'Update PDF metadata');
+  }
+};
+
 module.exports = { readMetadata, updateMetadata };

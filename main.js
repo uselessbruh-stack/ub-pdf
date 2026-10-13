@@ -198,8 +198,31 @@ ipcMain.handle('updateMetadata', async (_, inputPath, metadata, outputPath) => {
 
 ipcMain.handle('convert', async (_, conversionType, inputPath, outputPath) => {
   const convert = require('./operations/convert');
-  const result = await convert(conversionType, inputPath, outputPath);
-  return result;
+
+  // Notify renderer that conversion has started
+  if (mainWindow && mainWindow.webContents) {
+    mainWindow.webContents.send('convert-progress', { status: 'converting', conversionType });
+  }
+
+  try {
+    const result = await convert(conversionType, inputPath, outputPath);
+
+    if (mainWindow && mainWindow.webContents) {
+      mainWindow.webContents.send('convert-progress', { status: 'done', result });
+    }
+
+    return result;
+  } catch (error) {
+    if (mainWindow && mainWindow.webContents) {
+      mainWindow.webContents.send('convert-progress', { status: 'error', error: error.message });
+    }
+    throw error;
+  }
+});
+
+ipcMain.handle('getConversionInfo', async () => {
+  const convert = require('./operations/convert');
+  return convert.CONVERSION_INFO || {};
 });
 
 ipcMain.handle('getPDFThumbnails', async (_, filePath) => {
@@ -239,7 +262,7 @@ ipcMain.handle('getPDFThumbnails', async (_, filePath) => {
     });
 
     // Clean up temp directory
-    fs.rmdirSync(tempDir);
+    fs.rmSync(tempDir, { recursive: true });
 
     return thumbnails;
   } catch (error) {

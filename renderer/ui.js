@@ -619,6 +619,7 @@ splitBtn.onclick = async () => {
     splitFileInput.value = '';
     pdfInfo.classList.remove('active');
     splitOptions.style.display = 'none';
+    splitBtn.disabled = false;
     splitBtn.innerHTML = '<span>✂️</span> Split PDF';
   } catch (err) {
     console.error(err);
@@ -1949,7 +1950,7 @@ function renderImageList() {
     item.draggable = true;
     item.dataset.index = index;
 
-    const fileName = imagePath.split('\\\\').pop();
+    const fileName = imagePath.split(/[\\/]/).pop();
 
     item.innerHTML = `
       <span class="drag-handle">⋮⋮</span>
@@ -2599,28 +2600,59 @@ const convertFileInfo = document.getElementById('convertFileInfo');
 const conversionType = document.getElementById('conversionType');
 const convertActionBar = document.getElementById('convertActionBar');
 const convertBtn = document.getElementById('convertBtn');
+const convertStatus = document.getElementById('convertStatus');
+const convertDescription = document.getElementById('convertDescription');
 
 let selectedConvertFile = null;
 
-// File extension mapping
+// File extension mapping with descriptions
 const FILE_EXTENSIONS = {
-  'pdf-to-word': { input: '.pdf', output: '.docx' },
-  'pdf-to-excel': { input: '.pdf', output: '.xlsx' },
-  'pdf-to-ppt': { input: '.pdf', output: '.pptx' },
-  'pdf-to-html': { input: '.pdf', output: '.html' },
-  'word-to-pdf': { input: '.docx', output: '.pdf' },
-  'excel-to-pdf': { input: '.xlsx', output: '.pdf' },
-  'ppt-to-pdf': { input: '.pptx', output: '.pdf' },
-  'html-to-pdf': { input: '.html', output: '.pdf' }
+  'pdf-to-word': { input: '.pdf', output: '.docx', desc: 'Extracts text, formatting, and tables from PDF into an editable Word document' },
+  'pdf-to-excel': { input: '.pdf', output: '.xlsx', desc: 'Extracts tables and data from PDF into an Excel spreadsheet' },
+  'pdf-to-ppt': { input: '.pdf', output: '.pptx', desc: 'Converts each PDF page into a PowerPoint slide with text content' },
+  'pdf-to-html': { input: '.pdf', output: '.html', desc: 'Converts PDF to a styled HTML document preserving text and table formatting' },
+  'word-to-pdf': { input: '.docx', output: '.pdf', desc: 'Converts Word document to PDF preserving text formatting and tables' },
+  'excel-to-pdf': { input: '.xlsx', output: '.pdf', desc: 'Converts Excel spreadsheet to PDF with formatted tables' },
+  'ppt-to-pdf': { input: '.pptx', output: '.pdf', desc: 'Converts PowerPoint presentation slides to PDF' },
+  'html-to-pdf': { input: '.html', output: '.pdf', desc: 'Converts HTML page to PDF with headings, paragraphs, and tables' }
 };
 
-// Update file input accept based on conversion type
+// File filter labels for the browse dialog
+const INPUT_FILTERS = {
+  '.pdf': { name: 'PDF Files', extensions: ['pdf'] },
+  '.docx': { name: 'Word Documents', extensions: ['docx', 'doc'] },
+  '.xlsx': { name: 'Excel Spreadsheets', extensions: ['xlsx', 'xls'] },
+  '.pptx': { name: 'PowerPoint Presentations', extensions: ['pptx', 'ppt'] },
+  '.html': { name: 'HTML Files', extensions: ['html', 'htm'] }
+};
+
+// Format bytes to human-readable
+function formatFileSize(bytes) {
+  if (bytes === 0) return '0 B';
+  const units = ['B', 'KB', 'MB', 'GB'];
+  const k = 1024;
+  const i = Math.floor(Math.log(bytes) / Math.log(k));
+  return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + units[i];
+}
+
+// Show conversion description when type is selected
 conversionType.addEventListener('change', () => {
   const type = conversionType.value;
+
   if (type && FILE_EXTENSIONS[type]) {
-    convertFileInput.setAttribute('accept', FILE_EXTENSIONS[type].input);
+    const ext = FILE_EXTENSIONS[type].input;
+    convertFileInput.setAttribute('accept', ext);
+
+    // Show description
+    if (convertDescription) {
+      convertDescription.textContent = FILE_EXTENSIONS[type].desc;
+      convertDescription.style.display = 'block';
+    }
   } else {
     convertFileInput.removeAttribute('accept');
+    if (convertDescription) {
+      convertDescription.style.display = 'none';
+    }
   }
 
   // Clear selected file when conversion type changes
@@ -2629,6 +2661,12 @@ conversionType.addEventListener('change', () => {
     convertFileInfo.innerHTML = '';
     convertFileInfo.style.display = 'none';
     convertActionBar.style.display = 'none';
+  }
+
+  // Clear status
+  if (convertStatus) {
+    convertStatus.style.display = 'none';
+    convertStatus.textContent = '';
   }
 });
 
@@ -2690,22 +2728,56 @@ async function loadConvertFile(filePath) {
 
     selectedConvertFile = filePath;
     const fileSize = await window.pdfAPI.getFileSize(filePath);
+    const fileSizeFormatted = formatFileSize(fileSize);
     const outputExt = FILE_EXTENSIONS[type].output;
+    const fileName = filePath.split(/[\\/]/).pop();
 
-    // Display file info
+    // Display file info with formatted size
     convertFileInfo.innerHTML = `
       <div class="info-icon">🔄</div>
       <div class="info-content">
-        <strong>${filePath}</strong>
-        <p>${fileSize} • Ready to convert to ${outputExt}</p>
+        <strong>${fileName}</strong>
+        <p>${fileSizeFormatted} • Ready to convert to ${outputExt.toUpperCase().replace('.', '')}</p>
       </div>
       <button class="change-btn" onclick="document.getElementById('convertFileInput').click()">Change</button>
     `;
     convertFileInfo.style.display = 'flex';
     convertActionBar.style.display = 'flex';
+
+    // Clear any previous status
+    if (convertStatus) {
+      convertStatus.style.display = 'none';
+    }
   } catch (error) {
     showToast(`Error loading file: ${error.message}`, 'error');
   }
+}
+
+// Listen for progress events from main process
+if (window.pdfAPI.onConvertProgress) {
+  window.pdfAPI.onConvertProgress((data) => {
+    if (!convertStatus) return;
+
+    if (data.status === 'converting') {
+      convertStatus.style.display = 'block';
+      convertStatus.className = 'convert-status converting';
+      convertStatus.innerHTML = '<span class="status-spinner">⏳</span> Converting file... This may take a moment for large files.';
+    } else if (data.status === 'done') {
+      convertStatus.className = 'convert-status success';
+      const result = data.result;
+      if (result && result.inputSizeFormatted && result.outputSizeFormatted) {
+        convertStatus.innerHTML = `✅ Conversion complete! ${result.inputSizeFormatted} → ${result.outputSizeFormatted}`;
+      } else {
+        convertStatus.innerHTML = '✅ Conversion complete!';
+      }
+      setTimeout(() => {
+        convertStatus.style.display = 'none';
+      }, 5000);
+    } else if (data.status === 'error') {
+      convertStatus.className = 'convert-status error';
+      convertStatus.innerHTML = `❌ ${data.error || 'Conversion failed'}`;
+    }
+  });
 }
 
 // Convert file
@@ -2714,12 +2786,19 @@ convertBtn.addEventListener('click', async () => {
 
   try {
     convertBtn.disabled = true;
-    convertBtn.innerHTML = '<span>⏳</span> Converting...';
+    convertBtn.innerHTML = '<span class="btn-spinner">⏳</span> Converting...';
+
+    // Show initial status
+    if (convertStatus) {
+      convertStatus.style.display = 'block';
+      convertStatus.className = 'convert-status converting';
+      convertStatus.innerHTML = '<span class="status-spinner">⏳</span> Preparing conversion...';
+    }
 
     // Get output extension and prepare save dialog
     const outputExt = FILE_EXTENSIONS[conversionType.value].output;
     const extName = outputExt.substring(1).toUpperCase();
-    const inputFileName = selectedConvertFile.split(/[\\\/]/).pop().replace(/\.[^.]+$/, '');
+    const inputFileName = selectedConvertFile.split(/[\\/]/).pop().replace(/\.[^.]+$/, '');
 
     const saveOptions = {
       title: `Save Converted ${extName} File`,
@@ -2732,13 +2811,19 @@ convertBtn.addEventListener('click', async () => {
     if (!savePath) {
       convertBtn.disabled = false;
       convertBtn.innerHTML = '<span>🔄</span> Convert File';
+      if (convertStatus) convertStatus.style.display = 'none';
       return;
     }
 
     // Perform conversion
     const result = await window.pdfAPI.convert(conversionType.value, selectedConvertFile, savePath);
 
-    showToast('File converted successfully!', 'success');
+    // Show success with details
+    if (result && result.inputSizeFormatted && result.outputSizeFormatted) {
+      showToast(`File converted successfully! (${result.inputSizeFormatted} → ${result.outputSizeFormatted})`, 'success');
+    } else {
+      showToast('File converted successfully!', 'success');
+    }
 
     // Reset
     selectedConvertFile = null;
@@ -2748,6 +2833,10 @@ convertBtn.addEventListener('click', async () => {
     convertFileInput.value = '';
   } catch (error) {
     showToast(`Conversion failed: ${error.message}`, 'error');
+    if (convertStatus) {
+      convertStatus.className = 'convert-status error';
+      convertStatus.innerHTML = `❌ ${error.message}`;
+    }
   } finally {
     convertBtn.disabled = false;
     convertBtn.innerHTML = '<span>🔄</span> Convert File';
